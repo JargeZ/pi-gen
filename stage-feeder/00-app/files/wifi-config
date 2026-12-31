@@ -1,0 +1,19 @@
+#!/bin/sh
+# Wi-Fi settings live on /data. To change them from a PC, put a new file on the boot
+# (FAT) partition: config/wifi/wpa_supplicant.conf. It is imported once per change,
+# so an older file there does not overwrite later edits on /data.
+set -e
+etc=/etc/wpa_supplicant/wpa_supplicant.conf
+dir=/data/config/wifi
+conf=$dir/wpa_supplicant.conf
+new=/boot/config/wifi/wpa_supplicant.conf
+
+install -d -o 1000 -g 1000 -m 700 /data/config "$dir" /data/config/vpn
+# seed from the image
+[ -f "$conf" ] || install -o 1000 -g 1000 -m 600 "$etc" "$conf"
+if [ -f "$new" ] && ! cmp -s "$new" "$dir/.imported"; then
+	tr -d '\r' < "$new" > "$conf"
+	cp "$new" "$dir/.imported"
+	sync
+fi
+install -m 600 "$conf" "$etc"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Take Wi-Fi settings from the data partition
+RequiresMountsFor=/data /boot
+Before=dhcpcd.service wpa_supplicant.service networking.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wifi-config
+
+[Install]
+WantedBy=multi-user.target

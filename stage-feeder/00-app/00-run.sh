@@ -41,3 +41,28 @@ systemctl disable regenerate_ssh_host_keys
 systemctl disable dphys-swapfile apt-daily.timer apt-daily-upgrade.timer man-db.timer
 if systemctl list-unit-files rsyslog.service | grep -q rsyslog; then systemctl disable rsyslog; fi
 EOC
+
+# Written here (not only in stage2), so that "task rebuild" applies Wi-Fi changes from config.
+# It also adds the country, which raspi-config cannot write from inside the chroot.
+if [ -n "${WPA_ESSID}" ] && [ -n "${WPA_PASSWORD}" ]; then
+	NETWORK=$(chroot "${ROOTFS_DIR}" wpa_passphrase "${WPA_ESSID}" "${WPA_PASSWORD}" | sed '/#psk=/d')
+	printf 'country=%s\nctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev\nupdate_config=1\n%s\n' \
+		"${WPA_COUNTRY}" "${NETWORK}" > "${ROOTFS_DIR}/etc/wpa_supplicant/wpa_supplicant.conf"
+fi
+
+# Wi-Fi settings are taken from /data at boot (see files/wifi-config)
+install -v -m 755 files/wifi-config		"${ROOTFS_DIR}/usr/local/sbin/"
+install -v -m 644 files/wifi-config.service	"${ROOTFS_DIR}/etc/systemd/system/"
+install -v -d					"${ROOTFS_DIR}/boot/config/wifi"
+cat > "${ROOTFS_DIR}/boot/config/wifi/wpa_supplicant.conf.example" << EOC
+country=${WPA_COUNTRY:-AU}
+ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev
+update_config=1
+network={
+	ssid="network name"
+	psk="password"
+}
+EOC
+on_chroot << EOC
+systemctl enable wifi-config
+EOC
