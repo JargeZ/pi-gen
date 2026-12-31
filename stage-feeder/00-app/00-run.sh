@@ -22,3 +22,8 @@ on_chroot << EOC
 systemctl disable resize2fs_once
 systemctl enable expand-data sentry-picam
 EOC
+
+# Legacy camera stack: raspivid needs start_x, and must not have libcamera/KMS.
+# gpu_mem is the knob if the camera reports out of resources.
+sed -i -E '/^(camera_auto_detect|display_auto_detect|dtoverlay=vc4-kms-v3d|max_framebuffers)/d' "${ROOTFS_DIR}/boot/config.txt"
+printf 'start_x=1\ngpu_mem=128\n' >> "${ROOTFS_DIR}/boot/config.txt"
