@@ -1,0 +1,14 @@
+[Unit]
+Description=Sentry-Picam
+RequiresMountsFor=/data
+After=expand-data.service
+
+[Service]
+User=FIRST_USER_NAME
+WorkingDirectory=/data/sentry-picam
+ExecStart=/data/sentry-picam/sentry-picam -record -upmm
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

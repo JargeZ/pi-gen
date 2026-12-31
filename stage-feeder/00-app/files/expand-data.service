@@ -1,0 +1,11 @@
+[Unit]
+Description=Grow the data partition to the end of the SD card
+RequiresMountsFor=/data
+Before=sentry-picam.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/expand-data
+
+[Install]
+WantedBy=multi-user.target

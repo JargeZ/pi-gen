@@ -1,0 +1,12 @@
+#!/bin/sh
+# Grows partition 3 (/data) online. Safe to run on each boot: writes only if there is free space.
+set -e
+part=$(findmnt -no SOURCE /data)
+disk=/dev/$(lsblk -no PKNAME "$part")
+name=${part#/dev/}
+free=$(( $(blockdev --getsz "$disk") - $(cat /sys/class/block/$name/start) - $(cat /sys/class/block/$name/size) ))
+if [ "$free" -gt 16384 ]; then
+	echo ", +" | sfdisk --force --no-reread -N 3 "$disk"
+	partx -u "$disk"
+fi
+resize2fs "$part"
