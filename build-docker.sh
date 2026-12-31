@@ -86,7 +86,8 @@ case "$(uname -m)" in
     BASE_IMAGE=i386/debian:bullseye
     ;;
   *)
-    BASE_IMAGE=debian:bullseye
+    # build host only; bullseye-security pool has 404s
+    BASE_IMAGE=debian:bookworm
     ;;
 esac
 ${DOCKER} build --build-arg BASE_IMAGE=${BASE_IMAGE} -t pi-gen "${DIR}"
@@ -110,7 +111,7 @@ fi
 # Check if binfmt_misc is required
 binfmt_misc_required=1
 case $(uname -m) in
-  aarch64)
+  aarch64|arm64)
     binfmt_misc_required=0
     ;;
   arm*)
@@ -145,7 +146,7 @@ fi
 
 trap 'echo "got CTRL+C... please wait 5s" && ${DOCKER} stop -t 5 ${DOCKER_CMDLINE_NAME}' SIGINT SIGTERM
 time ${DOCKER} run \
-  "${DOCKER_CMDLINE_PRE[@]}" \
+  ${DOCKER_CMDLINE_PRE[@]+"${DOCKER_CMDLINE_PRE[@]}"} \
   --name "${DOCKER_CMDLINE_NAME}" \
   --privileged \
   --cap-add=ALL \
@@ -154,12 +155,15 @@ time ${DOCKER} run \
   ${PIGEN_DOCKER_OPTS} \
   --volume "${CONFIG_FILE}":/config:ro \
   -e "GIT_HASH=${GIT_HASH}" \
-  "${DOCKER_CMDLINE_POST[@]}" \
+  ${DOCKER_CMDLINE_POST[@]+"${DOCKER_CMDLINE_POST[@]}"} \
   pi-gen \
   bash -e -o pipefail -c "
     dpkg-reconfigure qemu-user-static &&
     # binfmt_misc is sometimes not mounted with debian bullseye image
     (mount binfmt_misc -t binfmt_misc /proc/sys/fs/binfmt_misc || true) &&
+    # arm64 hosts do not register qemu-arm, and some (Apple Silicon) cannot run 32-bit ARM
+    { [ -e /proc/sys/fs/binfmt_misc/qemu-arm ] || setarch linux32 true 2>/dev/null ||
+      printf %s ':qemu-arm:M::\\x7fELF\\x01\\x01\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x02\\x00\\x28\\x00:\\xff\\xff\\xff\\xff\\xff\\xff\\xff\\x00\\xff\\xff\\xff\\xff\\xff\\xff\\xff\\xff\\xfe\\xff\\xff\\xff:/usr/bin/qemu-arm-static:F' > /proc/sys/fs/binfmt_misc/register; } &&
     cd /pi-gen; ./build.sh ${BUILD_OPTS} &&
     rsync -av work/*/build.log deploy/
   " &
