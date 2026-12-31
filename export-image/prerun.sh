@@ -24,14 +24,26 @@ if [ "${NO_PRERUN_QCOW2}" = "0" ]; then
 	BOOT_PART_START=$((ALIGN))
 	BOOT_PART_SIZE=$(((BOOT_SIZE + ALIGN - 1) / ALIGN * ALIGN))
 	ROOT_PART_START=$((BOOT_PART_START + BOOT_PART_SIZE))
-	ROOT_PART_SIZE=$(((ROOT_SIZE + ROOT_MARGIN + ALIGN  - 1) / ALIGN * ALIGN))
-	IMG_SIZE=$((BOOT_PART_START + BOOT_PART_SIZE + ROOT_PART_SIZE))
+	# Fixed, so that /data starts at the same place in each image and "system only" flashing keeps it
+	ROOT_PART_SIZE=$((3 * 1024 * 1024 * 1024))
+	if [ $((ROOT_SIZE + ROOT_MARGIN)) -gt "${ROOT_PART_SIZE}" ]; then
+		echo "Root filesystem does not fit in ${ROOT_PART_SIZE} bytes" >&2
+		exit 1
+	fi
+	# /data: grown to the end of the SD card at first boot
+	DATA_PART_START=$((ROOT_PART_START + ROOT_PART_SIZE))
+	DATA_PART_SIZE=$((256 * 1024 * 1024))
+	IMG_SIZE=$((DATA_PART_START + DATA_PART_SIZE))
 
 	truncate -s "${IMG_SIZE}" "${IMG_FILE}"
 
 	parted --script "${IMG_FILE}" mklabel msdos
 	parted --script "${IMG_FILE}" unit B mkpart primary fat32 "${BOOT_PART_START}" "$((BOOT_PART_START + BOOT_PART_SIZE - 1))"
 	parted --script "${IMG_FILE}" unit B mkpart primary ext4 "${ROOT_PART_START}" "$((ROOT_PART_START + ROOT_PART_SIZE - 1))"
+
+	parted --script "${IMG_FILE}" unit B mkpart primary ext4 "${DATA_PART_START}" "$((DATA_PART_START + DATA_PART_SIZE - 1))"
+	# Fixed disk ID (feed0001): PARTUUIDs stay the same between images
+	printf '\x01\x00\xed\xfe' | dd of="${IMG_FILE}" bs=1 seek=440 conv=notrunc status=none
 
 	echo "Creating loop device..."
 	cnt=0
@@ -49,6 +61,7 @@ if [ "${NO_PRERUN_QCOW2}" = "0" ]; then
 	ensure_loopdev_partitions "$LOOP_DEV"
 	BOOT_DEV="${LOOP_DEV}p1"
 	ROOT_DEV="${LOOP_DEV}p2"
+	DATA_DEV="${LOOP_DEV}p3"
 
 	ROOT_FEATURES="^huge_file,^orphan_file"
 	for FEATURE in 64bit; do
@@ -62,6 +75,9 @@ if [ "${NO_PRERUN_QCOW2}" = "0" ]; then
 	mount -v "$ROOT_DEV" "${ROOTFS_DIR}" -t ext4
 	mkdir -p "${ROOTFS_DIR}/boot"
 	mount -v "$BOOT_DEV" "${ROOTFS_DIR}/boot" -t vfat
+	mkfs.ext4 -L data -O "$ROOT_FEATURES" "$DATA_DEV" > /dev/null
+	mkdir -p "${ROOTFS_DIR}/data"
+	mount -v "$DATA_DEV" "${ROOTFS_DIR}/data" -t ext4
 
 	rsync -aHAXx --exclude /var/cache/apt/archives --exclude /boot "${EXPORT_ROOTFS_DIR}/" "${ROOTFS_DIR}/"
 	rsync -rtx "${EXPORT_ROOTFS_DIR}/boot/" "${ROOTFS_DIR}/boot/"
