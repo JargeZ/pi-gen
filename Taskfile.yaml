@@ -1,0 +1,49 @@
+version: '3'
+
+env:
+  DJANGO_SETTINGS_MODULE: gateway.settings
+
+#dotenv: ['.env', 'gateway/local.env',]
+
+vars:
+  APP_DIR: '{{.APP_DIR | default "../Sentry-Picam"}}'
+
+tasks:
+  app:
+    desc: Build Sentry-Picam and put the binary into the image stage
+    cmds:
+      - task -d {{.APP_DIR}} build
+      - cp {{.APP_DIR}}/bin/sentry-picam stage-feeder/00-app/files/
+
+  build:
+    desc: Full image build from scratch (~30 min). Keeps the cache for "rebuild"
+    deps: [app]
+    env:
+      CONTINUE: 1
+      PRESERVE_CONTAINER: 1
+    cmds:
+      - docker rm -v pigen_work 2>/dev/null || true
+      - touch stage2/SKIP_IMAGES
+      - ./build-docker.sh
+
+  rebuild:
+    desc: Fast build when only stage-feeder, export-image or the app changed
+    deps: [app]
+    env:
+      CONTINUE: 1
+      PRESERVE_CONTAINER: 1
+      # CLEAN removes the stage-feeder rootfs, so it is copied again from the stage2 cache
+      PIGEN_DOCKER_OPTS: -e CLEAN=1
+    preconditions:
+      - sh: docker container inspect pigen_work
+        msg: No build cache. Run "task build" first.
+    cmds:
+      - defer: rm -f stage0/SKIP stage1/SKIP stage2/SKIP
+      - touch stage0/SKIP stage1/SKIP stage2/SKIP stage2/SKIP_IMAGES
+      - ./build-docker.sh
+
+  flash:
+    desc: Write an image to an SD card. Asks for the disk. "task flash -- deploy/x.img"
+    interactive: true
+    cmds:
+      - ./flash.sh {{.CLI_ARGS}}
