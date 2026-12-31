@@ -70,3 +70,10 @@ EOC
 # Zero 2 W: the 4-way handshake in the Wi-Fi firmware fails with some access points
 # (seen with MikroTik: CTRL-EVENT-ASSOC-REJECT status_code=16). wpa_supplicant does it instead.
 echo "options brcmfmac roamoff=1 feature_disable=0x82000" > "${ROOTFS_DIR}/etc/modprobe.d/brcmfmac.conf"
+
+# Optional diagnostics, see files/pi-debug
+install -v -m 755 files/pi-debug		"${ROOTFS_DIR}/usr/local/sbin/"
+install -v -m 644 files/pi-debug.service	"${ROOTFS_DIR}/etc/systemd/system/"
+on_chroot << EOC
+systemctl enable pi-debug
+EOC

@@ -1,0 +1,11 @@
+[Unit]
+Description=Write a diagnostics report to the boot partition
+ConditionPathExists=/boot/config/debug
+RequiresMountsFor=/boot
+After=dhcpcd.service
+
+[Service]
+ExecStart=/usr/local/sbin/pi-debug
+
+[Install]
+WantedBy=multi-user.target

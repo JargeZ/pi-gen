@@ -1,0 +1,44 @@
+#!/bin/sh
+# Optional diagnostics: runs only if config/debug exists on the boot partition.
+# Writes config/debug.log there, which a Mac or PC can read.
+out=/run/pi-debug.log
+conf=/etc/wpa_supplicant/wpa_supplicant.conf
+
+sec() { echo; echo "=== $*"; "$@" 2>&1; }
+
+sleep 60 # let the normal connection try first
+{
+	date
+	sec cat /etc/rpi-issue
+	sec uname -a
+	sec uptime
+	sec vcgencmd get_throttled
+	sec ip addr
+	sec iw reg get
+	sec rfkill list
+	sec cat "$conf"
+	sec wpa_cli -i wlan0 status
+	echo; echo "=== scan"
+	iw dev wlan0 scan 2>&1 | grep -E '^BSS|freq:|signal:|SSID:|RSN:|WPA:|ciphers|suites|Capabilities'
+	sec systemctl --no-pager status wifi-config dhcpcd expand-data sentry-picam
+	sec vcgencmd get_camera
+	sec df -h /data
+
+	# One connection attempt with debug output (keys are not printed without -K)
+	if ! wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED'; then
+		wpa_cli -i wlan0 terminate >/dev/null 2>&1
+		sleep 2
+		timeout 40 wpa_supplicant -i wlan0 -D nl80211 -c "$conf" -dd -f /run/wpa-debug.log
+		sec tail -n 1500 /run/wpa-debug.log
+	fi
+
+	sec journalctl -b --no-pager -n 1500
+	sec dmesg
+} 2>&1 | sed -E 's/(psk=).*/\1***/' > "$out"
+
+mount -o remount,rw /boot
+cp "$out" /boot/config/debug.log
+sync
+mount -o remount,ro /boot
+
+systemctl restart dhcpcd # back to the normal connection
