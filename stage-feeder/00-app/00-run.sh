@@ -66,3 +66,7 @@ EOC
 on_chroot << EOC
 systemctl enable wifi-config
 EOC
+
+# Zero 2 W: the 4-way handshake in the Wi-Fi firmware fails with some access points
+# (seen with MikroTik: CTRL-EVENT-ASSOC-REJECT status_code=16). wpa_supplicant does it instead.
+echo "options brcmfmac roamoff=1 feature_disable=0x82000" > "${ROOTFS_DIR}/etc/modprobe.d/brcmfmac.conf"
